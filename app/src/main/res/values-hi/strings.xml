@@ -147,4 +147,8 @@
     <string name="marker_call_started">एक फ़ोन कॉल शुरू हुई</string>
     <string name="marker_call_ended">कॉल समाप्त हुई</string>
     <string name="marker_app_switched">%1$s पर स्विच किया गया</string>
+    <string name="nav_home">होम</string>
+    <string name="nav_timeline">समयरेखा</string>
+    <string name="nav_search">खोज</string>
+    <string name="nav_settings">सेटिंग्स</string>
 </resources>

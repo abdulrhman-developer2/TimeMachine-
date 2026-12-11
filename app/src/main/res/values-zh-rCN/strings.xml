@@ -147,4 +147,8 @@
     <string name="marker_call_started">一通电话开始了</string>
     <string name="marker_call_ended">通话已结束</string>
     <string name="marker_app_switched">已切换到 %1$s</string>
+    <string name="nav_home">首页</string>
+    <string name="nav_timeline">时间线</string>
+    <string name="nav_search">搜索</string>
+    <string name="nav_settings">设置</string>
 </resources>

@@ -4,14 +4,14 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:layout_marginEnd="8dp"
+    android:layout_marginEnd="10dp"
     android:orientation="vertical">
 
     <ImageView
         android:id="@+id/thumbnailImage"
         android:layout_width="120dp"
         android:layout_height="68dp"
-        android:background="@android:color/darker_gray"
+        android:background="@drawable/bg_thumbnail"
         android:contentDescription="@string/timeline_thumbnail_desc"
         android:scaleType="centerCrop" />
 
@@ -21,7 +21,9 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:gravity="center"
-        android:textSize="13sp" />
+        android:textColor="@color/tm_on_navy"
+        android:textSize="13sp"
+        android:textStyle="bold" />
 
     <!-- 0.1.3: marker dots for this segment, e.g. "🔔 2  📌 1". -->
     <TextView

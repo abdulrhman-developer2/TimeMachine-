@@ -147,4 +147,8 @@
     <string name="marker_call_started">بدأت مكالمة هاتفية</string>
     <string name="marker_call_ended">انتهت المكالمة</string>
     <string name="marker_app_switched">انتقل إلى %1$s</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_timeline">الخط الزمني</string>
+    <string name="nav_search">البحث</string>
+    <string name="nav_settings">الإعدادات</string>
 </resources>

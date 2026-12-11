@@ -23,12 +23,12 @@
 
 ## Install
 
-1. Download the latest APK from [**Releases**](../../releases) (e.g. `TimeMachine-0.2.0-release.apk`).
+1. Download the latest APK from [**Releases**](../../releases) (e.g. `TimeMachine-1.0.0-release.apk`).
 2. Open it with the Android package installer (not a file manager — an APK is a zip-like file, and some file managers open it as an archive instead of installing it).
 3. If Play Protect warns you, tap **More details → Install anyway**. The app is sideloaded outside Google Play, so Play Protect may flag it as unknown. The source is right here — read it.
 4. On first launch, pick your language, then follow **Automatic setup**: the ADB pre-grant (optional, one-time), battery-optimisation exemption, autostart (Xiaomi/HyperOS), and the marker permissions (notification access, usage access, phone state).
 
-Release updates install over previous release builds. **0.2.0 will not install over the earlier debug builds** (different signing key); uninstalling a debug build deletes its recordings.
+Release updates install over previous release builds. **1.0.0 installs over the 0.2.0 release (same release key), but will not install over the earlier debug builds** (different signing key); uninstalling a debug build deletes its recordings.
 
 ## Build
 
@@ -48,7 +48,7 @@ No Gradle daemon? The manual build in `tools/manual-build.sh` reproduces the sam
 
 ## Add a new language
 
-1. Copy `app/src/main/res/values/strings.xml` to `app/src/main/res/values-<code>/strings.xml` (e.g. `values-it` for Italian) and translate all 147 strings. Keep every `%1$s` / `%2$d` placeholder.
+1. Copy `app/src/main/res/values/strings.xml` to `app/src/main/res/values-<code>/strings.xml` (e.g. `values-it` for Italian) and translate all 151 strings. Keep every `%1$s` / `%2$d` placeholder.
 2. Add the language to `LocaleHelper.SUPPORTED` in `app/src/main/java/com/abdulrhman/timemachine/LocaleHelper.kt` with its native name (e.g. `AppLanguage("it", "Italiano", Locale("it"))`).
 3. If the language is right-to-left, it works automatically — the app already supports RTL.
 4. Optionally add app-name aliases and "X ago" time patterns for your language in `app/src/main/java/com/abdulrhman/timemachine/storage/Search.kt`.
@@ -62,10 +62,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - Fast app switches under ~20 s can be missed by the app-change markers (UsageStats is sampled).
 - On-screen text search (OCR) reads **Latin/English text (ML Kit) and Arabic text (on-device Tesseract, `ara.traineddata` fast model)**. Arabic accuracy is lower than Latin on small or low-contrast text, and the first full indexing pass is slower (Tesseract takes a few seconds per frame).
 - The OCR models are bundled, so the APK is ~23 MB.
-- 0.2.0 is release-signed and non-debuggable, without code minification/obfuscation (to avoid risking ML Kit/Tesseract); the app is sideload-only and is not on Google Play.
+- 1.0.0 is release-signed and non-debuggable, without code minification/obfuscation (to avoid risking ML Kit/Tesseract); the app is sideload-only and is not on Google Play.
 
 ## Changelog
 
+- **1.0.0** — First 1.0: UI redesign only, same core features. Deep navy/teal identity with light and dark themes, recording status card with a ring showing the segments that really exist in the last 24 hours, large instant-replay buttons, bottom navigation (Home / Timeline / Search / Settings), filmstrip timeline with color-coded marker filters and cards, search result cards with thumbnails, and a new vector app icon. Installs over 0.2.0 release (same key); will not install over debug builds, and uninstalling deletes recordings. Honest note: the language picker, Arabic OCR, and this exact APK have not yet been confirmed on the owner's real device.
 - **0.2.0** — First release-signed, non-debuggable build. Same features as 0.1.6, no minification. It will not install over debug builds; uninstalling a debug build deletes its recordings.
 - **0.1.6** — Arabic on-screen text search: on-device Tesseract OCR (`ara.traineddata`, fast model) reads Arabic words from frames and merges them with ML Kit's Latin OCR, so Arabic on screen is now searchable. First indexing pass is slower; Arabic accuracy is lower on small/low-contrast text.
 - **0.1.5** — 10 languages, first-launch language picker, language setting, search in all 10 languages (app names + "X ago" time queries), GitHub launch files.

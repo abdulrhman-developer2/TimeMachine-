@@ -147,4 +147,8 @@
     <string name="marker_call_started">Bir telefon araması başladı</string>
     <string name="marker_call_ended">Arama bitti</string>
     <string name="marker_app_switched">%1$s uygulamasına geçildi</string>
+    <string name="nav_home">Ana sayfa</string>
+    <string name="nav_timeline">Zaman çizgisi</string>
+    <string name="nav_search">Ara</string>
+    <string name="nav_settings">Ayarlar</string>
 </resources>

@@ -1,4 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 1.0.0 UI identity: deep navy + teal/cyan. Light theme values;
+     values-night/ carries the dark theme. -->
 <resources>
-    <color name="ic_launcher_background">#3F51B5</color>
+    <color name="ic_launcher_background">#071626</color>
+    <color name="tm_bg">#EAF2F5</color>
+    <color name="tm_surface">#FFFFFF</color>
+    <color name="tm_surface_alt">#DCE9EE</color>
+    <color name="tm_text">#0B1D2E</color>
+    <color name="tm_text_secondary">#4A6375</color>
+    <color name="tm_primary">#007C8C</color>
+    <color name="tm_primary_pressed">#005E6B</color>
+    <color name="tm_on_primary">#FFFFFF</color>
+    <color name="tm_outline">#B9CDD6</color>
+    <color name="tm_disabled">#B6C6CE</color>
+    <color name="tm_navy">#0A1F33</color>
+    <color name="tm_on_navy">#EAF6F8</color>
+    <color name="tm_on_navy_secondary">#A8C6D4</color>
+    <color name="tm_cyan">#2DD4D6</color>
+    <color name="tm_marker_notification">#2563EB</color>
+    <color name="tm_marker_app">#7C3AED</color>
+    <color name="tm_marker_call">#D97706</color>
+    <color name="tm_marker_pinned">#059669</color>
 </resources>

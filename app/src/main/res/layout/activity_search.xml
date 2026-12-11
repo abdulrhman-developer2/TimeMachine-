@@ -8,13 +8,13 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="20dp">
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/search_title"
-            android:textSize="20sp"
+            android:textSize="24sp"
             android:textStyle="bold" />
 
         <TextView
@@ -30,10 +30,14 @@
             android:layout_marginTop="12dp"
             android:hint="@string/search_hint"
             android:inputType="text"
+            android:background="@drawable/bg_input"
+            android:padding="16dp"
+            android:textColor="@color/tm_text"
             android:imeOptions="actionSearch" />
 
         <Button
             android:id="@+id/searchButton"
+            style="@style/TmButton.Primary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -47,12 +51,14 @@
 
             <Button
                 android:id="@+id/searchHourAgoButton"
+                style="@style/TmButton.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/search_hour_ago" />
 
             <Button
                 android:id="@+id/search3HoursAgoButton"
+                style="@style/TmButton.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
@@ -60,6 +66,7 @@
 
             <Button
                 android:id="@+id/searchWhatsAppButton"
+                style="@style/TmButton.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"

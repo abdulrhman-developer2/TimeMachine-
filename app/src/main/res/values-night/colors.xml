@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.0.0 dark theme: deep navy surfaces, bright teal accent. -->
+<resources>
+    <color name="tm_bg">#071626</color>
+    <color name="tm_surface">#0E2438</color>
+    <color name="tm_surface_alt">#16324A</color>
+    <color name="tm_text">#EAF6F8</color>
+    <color name="tm_text_secondary">#A8C6D4</color>
+    <color name="tm_primary">#19B8C6</color>
+    <color name="tm_primary_pressed">#0E8A96</color>
+    <color name="tm_on_primary">#04202B</color>
+    <color name="tm_outline">#27465E</color>
+    <color name="tm_disabled">#2A4358</color>
+    <color name="tm_marker_notification">#60A5FA</color>
+    <color name="tm_marker_app">#A78BFA</color>
+    <color name="tm_marker_call">#FBBF24</color>
+    <color name="tm_marker_pinned">#34D399</color>
+</resources>

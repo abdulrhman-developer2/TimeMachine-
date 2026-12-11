@@ -17,8 +17,8 @@ android {
         // apps since 31 Aug 2026, but this prototype is sideload-only and
         // is NOT published to Play, so 35 is intentional here.
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.2.0"
+        versionCode = 9
+        versionName = "1.0.0"
     }
 
     buildTypes {

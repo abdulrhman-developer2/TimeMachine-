@@ -147,4 +147,8 @@
     <string name="marker_call_started">Начался телефонный звонок</string>
     <string name="marker_call_ended">Звонок завершён</string>
     <string name="marker_app_switched">Переход в %1$s</string>
+    <string name="nav_home">Главная</string>
+    <string name="nav_timeline">Лента</string>
+    <string name="nav_search">Поиск</string>
+    <string name="nav_settings">Настройки</string>
 </resources>

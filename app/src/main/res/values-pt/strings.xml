@@ -147,4 +147,8 @@
     <string name="marker_call_started">Começou uma chamada telefónica</string>
     <string name="marker_call_ended">A chamada terminou</string>
     <string name="marker_app_switched">Mudou para %1$s</string>
+    <string name="nav_home">Início</string>
+    <string name="nav_timeline">Linha do tempo</string>
+    <string name="nav_search">Pesquisa</string>
+    <string name="nav_settings">Configurações</string>
 </resources>

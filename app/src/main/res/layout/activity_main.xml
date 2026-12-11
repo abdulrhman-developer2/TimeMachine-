@@ -1,113 +1,158 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 1.0.0 UI: navy/teal identity, recording hero card with the real
+     last-24-hours coverage ring, filmstrip timeline, bottom navigation.
+     Same screens and entry points as 0.2.0. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <ScrollView
+        android:id="@+id/mainScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="20dp">
 
         <TextView
             android:id="@+id/titleText"
+            style="@style/TmTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/app_name"
-            android:textSize="24sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/statusText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/status_stopped" />
-
-        <TextView
-            android:id="@+id/storageText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/storage_usage" />
+            android:text="@string/app_name" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:orientation="horizontal">
+            android:background="@drawable/bg_hero"
+            android:orientation="vertical"
+            android:padding="20dp">
 
-            <Button
-                android:id="@+id/startButton"
-                android:layout_width="0dp"
+            <TextView
+                android:id="@+id/statusText"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/start_recording" />
+                android:gravity="center"
+                android:text="@string/status_stopped"
+                android:textColor="@color/tm_on_navy"
+                android:textSize="20sp"
+                android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/stopButton"
-                android:layout_width="0dp"
+            <com.abdulrhman.timemachine.DayRingView
+                android:id="@+id/dayRing"
+                android:layout_width="224dp"
+                android:layout_height="224dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="8dp"
+                android:contentDescription="@string/timeline_title" />
+
+            <TextView
+                android:id="@+id/storageText"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="@string/stop" />
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text="@string/storage_usage"
+                android:textColor="@color/tm_on_navy_secondary"
+                android:textSize="13sp" />
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/startButton"
+                    style="@style/TmButton.Primary"
+                    android:layout_width="0dp"
+                    android:layout_height="56dp"
+                    android:layout_weight="1"
+                    android:text="@string/start_recording" />
+
+                <Button
+                    android:id="@+id/stopButton"
+                    android:layout_width="0dp"
+                    android:layout_height="56dp"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:text="@string/stop" />
+
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Instant replay: the time-machine buttons. -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/replay_title"
-            android:textSize="16sp"
-            android:textStyle="bold" />
-
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
 
-            <Button
-                android:id="@+id/replay30Button"
-                android:layout_width="0dp"
+            <TextView
+                style="@style/TmSection"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/replay_30" />
+                android:text="@string/replay_title" />
 
-            <Button
-                android:id="@+id/replay5Button"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="@string/replay_5" />
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/replay15Button"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="@string/replay_15" />
+                <Button
+                    android:id="@+id/replay30Button"
+                    style="@style/TmButton.Primary"
+                    android:layout_width="0dp"
+                    android:layout_height="64dp"
+                    android:layout_weight="1"
+                    android:text="@string/replay_30" />
 
+                <Button
+                    android:id="@+id/replay5Button"
+                    style="@style/TmButton.Primary"
+                    android:layout_width="0dp"
+                    android:layout_height="64dp"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:text="@string/replay_5" />
+
+                <Button
+                    android:id="@+id/replay15Button"
+                    style="@style/TmButton.Primary"
+                    android:layout_width="0dp"
+                    android:layout_height="64dp"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:text="@string/replay_15" />
+
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- Visual timeline: thumbnails, oldest left, newest right. -->
+        <!-- Visual timeline: filmstrip thumbnails, oldest first. -->
         <TextView
+            android:id="@+id/timelineTitle"
+            style="@style/TmSection"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/timeline_title"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="24dp"
+            android:text="@string/timeline_title" />
 
         <HorizontalScrollView
             android:id="@+id/timelineScroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_filmstrip"
+            android:padding="14dp"
             android:scrollbars="none">
 
             <LinearLayout
@@ -118,124 +163,142 @@
 
         </HorizontalScrollView>
 
-        <!-- 0.1.3: smart markers — filter chips + list, and pins. -->
+        <!-- Smart markers: color-coded filter chips + list, and pins. -->
         <TextView
+            style="@style/TmSection"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/markers_title"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="24dp"
+            android:text="@string/markers_title" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:scrollbars="none">
 
         <LinearLayout
             android:id="@+id/markersFilterRow"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
             android:orientation="horizontal">
 
             <Button
                 android:id="@+id/filterAllButton"
+                style="@style/TmButton.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/filter_all" />
 
             <Button
                 android:id="@+id/filterNotifButton"
+                style="@style/TmButton.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="@string/filter_notifications" />
+                android:text="@string/filter_notifications"
+                android:textColor="@color/tm_marker_notification" />
 
             <Button
                 android:id="@+id/filterAppButton"
+                style="@style/TmButton.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="@string/filter_apps" />
+                android:text="@string/filter_apps"
+                android:textColor="@color/tm_marker_app" />
 
             <Button
                 android:id="@+id/filterCallButton"
+                style="@style/TmButton.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="@string/filter_calls" />
+                android:text="@string/filter_calls"
+                android:textColor="@color/tm_marker_call" />
 
             <Button
                 android:id="@+id/filterPinnedButton"
+                style="@style/TmButton.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="@string/filter_pinned" />
+                android:text="@string/filter_pinned"
+                android:textColor="@color/tm_marker_pinned" />
 
         </LinearLayout>
+        </HorizontalScrollView>
 
         <LinearLayout
             android:id="@+id/markersContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="10dp"
             android:orientation="vertical" />
 
         <TextView
+            style="@style/TmSection"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/pins_title"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="24dp"
+            android:text="@string/pins_title" />
 
         <LinearLayout
             android:id="@+id/pinsContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="10dp"
             android:orientation="vertical" />
 
         <TextView
             android:id="@+id/warningText"
+            style="@style/TmSecondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="20dp"
+            android:background="@drawable/bg_card"
+            android:padding="16dp"
             android:text="@string/warning_text" />
 
         <Button
             android:id="@+id/refreshButton"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="16dp"
             android:text="@string/refresh" />
 
         <Button
             android:id="@+id/setupButton"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:text="@string/setup_button" />
 
         <Button
             android:id="@+id/searchButton"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:text="@string/search_button_main" />
 
         <Button
             android:id="@+id/languageButton"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:text="@string/language_button" />
 
         <TextView
             android:id="@+id/skippedText"
+            style="@style/TmSecondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="12dp"
             android:visibility="gone" />
 
         <TextView
             android:id="@+id/emptyText"
+            style="@style/TmSecondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
@@ -250,4 +313,50 @@
             android:orientation="vertical" />
 
     </LinearLayout>
-</ScrollView>
+    </ScrollView>
+
+    <!-- Bottom navigation over the existing screens: Home and Timeline
+         scroll this screen, Search and Settings open their activities. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_bottom_nav"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp">
+
+        <Button
+            android:id="@+id/navHomeButton"
+            style="@style/TmButton.Nav"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/nav_home"
+            android:textColor="@color/tm_primary" />
+
+        <Button
+            android:id="@+id/navTimelineButton"
+            style="@style/TmButton.Nav"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/nav_timeline" />
+
+        <Button
+            android:id="@+id/navSearchButton"
+            style="@style/TmButton.Nav"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/nav_search" />
+
+        <Button
+            android:id="@+id/navSettingsButton"
+            style="@style/TmButton.Nav"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/nav_settings" />
+
+    </LinearLayout>
+</LinearLayout>

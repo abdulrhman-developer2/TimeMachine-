@@ -20,6 +20,7 @@ import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.abdulrhman.timemachine.player.PlaybackActivity
@@ -147,6 +148,21 @@ class MainActivity : BaseActivity() {
         findViewById<Button>(R.id.replay30Button).setOnClickListener { replay(30) }
         findViewById<Button>(R.id.replay5Button).setOnClickListener { replay(5 * 60) }
         findViewById<Button>(R.id.replay15Button).setOnClickListener { replay(15 * 60) }
+
+        // 1.0.0 bottom navigation over the existing screens.
+        val mainScroll = findViewById<ScrollView>(R.id.mainScroll)
+        findViewById<Button>(R.id.navHomeButton).setOnClickListener {
+            mainScroll.smoothScrollTo(0, 0)
+        }
+        findViewById<Button>(R.id.navTimelineButton).setOnClickListener {
+            mainScroll.smoothScrollTo(0, findViewById<View>(R.id.timelineTitle).top)
+        }
+        findViewById<Button>(R.id.navSearchButton).setOnClickListener {
+            startActivity(Intent(this, SearchActivity::class.java))
+        }
+        findViewById<Button>(R.id.navSettingsButton).setOnClickListener {
+            startActivity(Intent(this, SetupActivity::class.java))
+        }
 
         // 0.1.3: marker filters.
         findViewById<Button>(R.id.filterAllButton).setOnClickListener { markerFilter = null; refresh() }
@@ -314,6 +330,13 @@ class MainActivity : BaseActivity() {
             formatMb(recBytes), formatMb(trashBytes),
             segments.size + result.inProgress.size, trash.size,
         )
+        // 1.0.0: the ring shows only segments that really exist.
+        val now = System.currentTimeMillis()
+        findViewById<DayRingView>(R.id.dayRing).setData(
+            segments.map { it.startMillis to (it.startMillis + it.durationMs) },
+            result.inProgress.firstOrNull()?.let { it.startMillis to now },
+            now,
+        )
         statusText.text = if (RecordingService.isRecording) {
             getString(R.string.status_recording)
         } else {
@@ -447,6 +470,16 @@ class MainActivity : BaseActivity() {
             MarkerType.CALL_END -> getString(R.string.marker_call_end)
             MarkerType.PINNED -> getString(R.string.marker_pinned)
         }
+        row.findViewById<View>(R.id.markerColorBar).setBackgroundColor(
+            getColor(
+                when (m.type) {
+                    MarkerType.NOTIFICATION -> R.color.tm_marker_notification
+                    MarkerType.APP_CHANGE -> R.color.tm_marker_app
+                    MarkerType.CALL_START, MarkerType.CALL_END -> R.color.tm_marker_call
+                    MarkerType.PINNED -> R.color.tm_marker_pinned
+                },
+            ),
+        )
         row.findViewById<TextView>(R.id.markerTitle).text = "$icon — ${m.title}"
         row.findViewById<TextView>(R.id.markerMeta).text =
             "${formatTime(m.timeMillis)} • ${m.appName}${if (m.detail.isNotBlank() && m.detail != m.title) " • ${m.detail}" else ""}"
@@ -472,6 +505,8 @@ class MainActivity : BaseActivity() {
 
     private fun pinRowView(inflater: LayoutInflater, p: Pin, showPinActions: Boolean): View {
         val row = inflater.inflate(R.layout.item_marker, pinsContainer, false)
+        row.findViewById<View>(R.id.markerColorBar)
+            .setBackgroundColor(getColor(R.color.tm_marker_pinned))
         val note = if (p.note.isBlank()) getString(R.string.pin_no_note) else p.note
         row.findViewById<TextView>(R.id.markerTitle).text =
             "${getString(R.string.marker_pinned)} — $note"
@@ -567,6 +602,7 @@ class MainActivity : BaseActivity() {
         val nowView = TextView(this).apply {
             text = getString(R.string.timeline_now)
             textSize = 14f
+            setTextColor(getColor(R.color.tm_cyan))
             setPadding(16, 0, 16, 0)
             gravity = android.view.Gravity.CENTER_VERTICAL
         }

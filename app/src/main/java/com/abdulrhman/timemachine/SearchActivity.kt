@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -17,6 +18,8 @@ import com.abdulrhman.timemachine.storage.RecordingStore
 import com.abdulrhman.timemachine.storage.SearchEngine
 import com.abdulrhman.timemachine.storage.SearchReason
 import com.abdulrhman.timemachine.storage.SearchResult
+import com.abdulrhman.timemachine.storage.Segment
+import com.abdulrhman.timemachine.storage.ThumbnailCache
 
 /**
  * Search screen (0.1.4) — one box over everything stored locally:
@@ -94,11 +97,12 @@ class SearchActivity : BaseActivity() {
         resultsContainer.removeAllViews()
         Thread {
             val results = SearchEngine.search(this, query)
-            runOnUiThread { render(results, query) }
+            val segments = RecordingStore.listSegments(this)
+            runOnUiThread { render(results, query, segments) }
         }.start()
     }
 
-    private fun render(results: List<SearchResult>, query: String) {
+    private fun render(results: List<SearchResult>, query: String, segments: List<Segment>) {
         resultsContainer.removeAllViews()
         if (results.isEmpty()) {
             statusText.text = getString(R.string.search_no_results, query)
@@ -107,11 +111,11 @@ class SearchActivity : BaseActivity() {
         statusText.text = getString(R.string.search_count, results.size)
         val inflater = LayoutInflater.from(this)
         for (r in results) {
-            resultsContainer.addView(resultRowView(inflater, r))
+            resultsContainer.addView(resultRowView(inflater, r, segments))
         }
     }
 
-    private fun resultRowView(inflater: LayoutInflater, r: SearchResult): View {
+    private fun resultRowView(inflater: LayoutInflater, r: SearchResult, segments: List<Segment>): View {
         val row = inflater.inflate(R.layout.item_search_result, resultsContainer, false)
         val reasonText = when (r.reason) {
             SearchReason.TIME -> getString(R.string.search_reason_time)
@@ -143,6 +147,20 @@ class SearchActivity : BaseActivity() {
             openPlaybackAt(r.timeMillis)
         }
         row.setOnClickListener { openPlaybackAt(r.timeMillis) }
+        // 1.0.0: thumbnail of the real segment this moment falls in,
+        // if one exists; otherwise the placeholder stays.
+        val seg = segments.firstOrNull {
+            r.timeMillis >= it.startMillis && r.timeMillis < it.startMillis + it.durationMs
+        }
+        if (seg != null) {
+            val image = row.findViewById<ImageView>(R.id.resultThumbnail)
+            Thread {
+                val bitmap = ThumbnailCache.thumbnail(this, seg)
+                if (bitmap != null) {
+                    runOnUiThread { if (image.isAttachedToWindow) image.setImageBitmap(bitmap) }
+                }
+            }.start()
+        }
         return row
     }
 

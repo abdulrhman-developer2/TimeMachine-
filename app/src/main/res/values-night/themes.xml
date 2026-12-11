@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TimeMachine" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/tm_bg</item>
+        <item name="android:colorPrimary">@color/tm_primary</item>
+        <item name="android:colorPrimaryDark">@color/tm_navy</item>
+        <item name="android:colorAccent">@color/tm_primary</item>
+        <item name="android:textColorPrimary">@color/tm_text</item>
+        <item name="android:textColorSecondary">@color/tm_text_secondary</item>
+        <item name="android:textColorHint">@color/tm_text_secondary</item>
+        <item name="android:statusBarColor">@color/tm_bg</item>
+        <item name="android:navigationBarColor">@color/tm_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:buttonStyle">@style/TmButton</item>
+        <item name="android:alertDialogTheme">@style/TmDialog</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <style name="TmDialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@color/tm_surface</item>
+        <item name="android:colorPrimary">@color/tm_primary</item>
+        <item name="android:colorAccent">@color/tm_primary</item>
+        <item name="android:textColorPrimary">@color/tm_text</item>
+    </style>
+</resources>
