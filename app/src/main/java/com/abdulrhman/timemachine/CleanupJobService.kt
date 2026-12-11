@@ -15,6 +15,20 @@ class CleanupJobService : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
         Thread {
             try {
+                // 1.1.0 watchdog backup: if recording was wanted but the
+                // service is gone (process killed while nobody watched),
+                // say so loudly instead of leaving a silent gap.
+                if (RecordingHealth.desired(this) && !RecordingService.isRecording &&
+                    System.currentTimeMillis() - RecordingHealth.lastHeartbeatAt(this) > 10 * 60_000
+                ) {
+                    RecordingHealth.recordGap(
+                        this, RecordingHealth.REASON_PROCESS_RESTARTED,
+                    )
+                    RecordingAlerts.postStopped(
+                        this, RecordingHealth.REASON_PROCESS_RESTARTED,
+                    )
+                }
+                RecordingStore.quarantineOrphanSegments(this)
                 RecordingStore.applyRetention(this)
                 // 0.1.3: drop markers older than the playable window
                 // (24h + 7 days in trash); pins are never pruned.

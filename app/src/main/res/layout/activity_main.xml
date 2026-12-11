@@ -87,6 +87,44 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- 1.1.0: loud in-app resume banner when recording should be
+             on but is not, plus the visible gap log. -->
+        <LinearLayout
+            android:id="@+id/resumeBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/resumeBannerText"
+                style="@style/TmSection"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/resume_banner_text" />
+
+            <Button
+                android:id="@+id/resumeNowButton"
+                style="@style/TmButton.Primary"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:layout_marginTop="12dp"
+                android:text="@string/resume_action" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/gapsText"
+            style="@style/TmSecondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card"
+            android:padding="16dp"
+            android:visibility="gone" />
+
         <!-- Instant replay: the time-machine buttons. -->
         <LinearLayout
             android:layout_width="match_parent"

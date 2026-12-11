@@ -68,7 +68,7 @@ echo "== 2. Link resources + manifest (aapt2 link)"
     -I "$PLATFORM_JAR" \
     --java "$BUILD_DIR/gen" \
     --min-sdk-version 29 --target-sdk-version 35 \
-    --version-code 9 --version-name 1.0.0 \
+    --version-code 13 --version-name 1.1.3 \
     --auto-add-overlay \
     "$BUILD_DIR/compiled.zip"
 

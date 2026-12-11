@@ -22,6 +22,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
+import android.os.SystemClock
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import android.util.DisplayMetrics
@@ -55,8 +56,7 @@ import java.io.File
  * Video only — no audio track is recorded, by design (privacy + storage).
  *
  * 0.1.1 playback fix: the service now tracks exactly which file it is
- * writing ([writingFile]) and which file it has reserved as the next
- * output ([pendingFile]). Both are registered in ActiveFiles, so the
+ * writing ([writingFile]), registered in ActiveFiles, so the
  * timeline never offers them as playable: an MP4 file has no finalized
  * header until the recorder switches away from it or stops, so playing
  * it always failed with "cannot play this video". On stop, the empty
@@ -96,7 +96,6 @@ class RecordingService : Service() {
     private var recorder: MediaRecorder? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var writingFile: File? = null
-    private var pendingFile: File? = null
     private val handler = Handler(Looper.getMainLooper())
 
     // 0.1.3 smart markers: foreground-app changes + call start/end.
@@ -116,46 +115,210 @@ class RecordingService : Service() {
         }
     }
 
+    @Volatile
+    private var stopping = false
+    private var sessionStartedElapsed = 0L
+    // 1.1.1: per-segment stall detection with grace periods (see
+    // StallDetector). A stall now triggers in-session auto-recovery,
+    // not an immediate session kill + user alert.
+    private val stallDetector = StallDetector()
+    @Volatile
+    private var swapping = false
+    // 1.1.2: set when the system stops the projection (possibly while a
+    // swap is in flight) and when an unexpected stop was already handled,
+    // so state can never desync or double-alert.
+    @Volatile
+    private var sessionDead = false
+    @Volatile
+    private var stopHandled = false
+    private var vdWidth = 0
+    private var vdHeight = 0
+
+    /**
+     * 1.1.2 segment rotation by timer + surface swap. The old path
+     * (setMaxDuration + setNextOutputFile) threw on HyperOS at the first
+     * 60s boundary (diagnostics: "recovery rotate ..."), and the 1.1.1
+     * recovery then recreated the VirtualDisplay, which Android 14+
+     * forbids per consent token (SecurityException: non-current
+     * MediaProjection). Now the VirtualDisplay is created exactly once
+     * per projection and rotation/recovery only swap its surface.
+     */
+    private val segmentTimer = object : Runnable {
+        override fun run() {
+            if (!isRecording || stopping || sessionDead) return
+            if (swapRecorder("rotate", activeConfigIndex, isRecovery = false)) {
+                Thread { RecordingStore.applyRetention(this@RecordingService) }.start()
+            } else if (!sessionDead && lastSwapKeptOldRecorder) {
+                // 1.1.3: rotation failed BEFORE the surface swap (e.g. the
+                // second encoder instance could not start while the old
+                // one is still running). The old recorder still holds the
+                // VirtualDisplay surface and is still recording, so killing
+                // the whole session here — the 1.1.2 behaviour — turns a
+                // failed 60s boundary into a total stop. Keep the current
+                // segment growing and retry rotation in 30s. If the old
+                // recorder is actually dead, its onError / the watchdog
+                // stall path still ends the session with an alert.
+                isRecording = true
+                RecordingHealth.recordErrorDetail(
+                    this@RecordingService,
+                    "rotate failed; current segment kept, retry in 30s",
+                )
+                scheduleSegmentTimer(30_000)
+            } else if (!sessionDead) {
+                handleUnexpectedStop(RecordingHealth.REASON_ENCODER_STALL)
+            } else {
+                handleUnexpectedStop(RecordingHealth.REASON_PROJECTION_STOPPED)
+            }
+        }
+    }
+
+    private fun scheduleSegmentTimer(delayMs: Long = RecordingStore.SEGMENT_MS) {
+        handler.removeCallbacks(segmentTimer)
+        handler.postDelayed(segmentTimer, delayMs)
+    }
+
+    /** 1.1.3: true when the last swap failed before setSurface, i.e. the
+     * previous recorder still owns the surface and is still recording. */
+    @Volatile
+    private var lastSwapKeptOldRecorder = false
+    private var densityDpi = 320
+
+    private data class EncoderConfig(val width: Int, val height: Int, val fps: Int, val bitrate: Int) {
+        override fun toString() = "${width}x$height@${fps}fps ${bitrate / 1000}kbps"
+    }
+
+    private val encoderConfigs = listOf(
+        EncoderConfig(RecordingStore.RECORD_WIDTH, RecordingStore.RECORD_HEIGHT, RecordingStore.RECORD_FPS, RecordingStore.RECORD_BITRATE),
+        EncoderConfig(960, 540, 15, 600_000),
+        EncoderConfig(640, 360, 10, 400_000),
+    )
+    private var activeConfigIndex = 0
+
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             // User stopped sharing / screen locked / token revoked.
-            stopRecording()
-            // Ask to resume as soon as the user unlocks the phone.
-            if (Prefs.autoResume(this@RecordingService)) {
-                BootReceiver.postResumeNotification(this@RecordingService)
+            if (stopping) return
+            sessionDead = true
+            isRecording = false
+            // If a swap is in flight it will observe sessionDead, abort,
+            // and its caller handles the stop exactly once.
+            if (!swapping) {
+                handleUnexpectedStop(RecordingHealth.REASON_PROJECTION_STOPPED)
             }
+        }
+    }
+
+    /**
+     * 1.1.0 watchdog: heartbeat every 30s so process death is detectable,
+     * notification refresh, storage guard, and a stall check (the file
+     * being written must keep growing while the screen is on).
+     */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (!isRecording) return
+            RecordingHealth.heartbeat(this@RecordingService)
+            val free = RecordingStore.freeSpaceBytes(this@RecordingService)
+            if (free < 200L * 1024 * 1024) {
+                Thread { RecordingStore.applyRetention(this@RecordingService) }.start()
+                if (free < 80L * 1024 * 1024) {
+                    handleUnexpectedStop(RecordingHealth.REASON_STORAGE_FULL)
+                    return
+                }
+            }
+            val size = writingFile?.length() ?: -1L
+            val pm = getSystemService(POWER_SERVICE) as PowerManager
+            val stalled = stallDetector.sample(
+                SystemClock.elapsedRealtime(),
+                writingFile?.absolutePath,
+                size,
+                pm.isInteractive,
+            )
+            if (stalled && !swapping) {
+                RecordingHealth.recordErrorDetail(this@RecordingService, "stall: no file growth, size=$size")
+                if (!attemptEncoderRecovery("stall")) {
+                    handleUnexpectedStop(RecordingHealth.REASON_ENCODER_STALL)
+                    return
+                }
+            }
+            handler.postDelayed(this, 30_000)
         }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundWithNotification()
         when (intent?.action) {
             ACTION_STOP -> {
-                stopRecording()
+                // Deliberate stop: recording is no longer wanted.
+                RecordingHealth.setDesired(this, false)
+                RecordingHealth.recordGap(this, RecordingHealth.REASON_USER_STOP)
+                stopRecordingInternal()
+                RecordingAlerts.cancel(this)
                 stopSelf()
+                return START_NOT_STICKY
             }
             ACTION_START -> {
                 val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+                @Suppress("DEPRECATION")
                 val data = intent.getParcelableExtra<Intent>(EXTRA_DATA)
                 if (resultCode == 0 || data == null) {
-                    // No valid consent (e.g. service restarted after death):
-                    // we cannot invent a projection token. Stop and let the
-                    // user re-grant consent from the app.
-                    BootReceiver.postResumeNotification(this)
-                    stopSelf()
+                    handleUnexpectedStop(RecordingHealth.REASON_START_FAILED)
                     return START_NOT_STICKY
                 }
+                if (!startForegroundWithNotification()) {
+                    handleUnexpectedStop(RecordingHealth.REASON_START_FAILED)
+                    return START_NOT_STICKY
+                }
+                stopHandled = false
+                sessionDead = false
+                stopping = false
                 projectionResultCode = resultCode
                 projectionData = data
-                startRecording(resultCode, data)
+                val started = try {
+                    startRecording(resultCode, data)
+                } catch (_: Throwable) {
+                    false
+                }
+                if (!started) {
+                    handleUnexpectedStop(RecordingHealth.REASON_START_FAILED)
+                    return START_NOT_STICKY
+                }
+                return START_STICKY
+            }
+            else -> {
+                // 1.1.0: system restarted the service after process death
+                // (null intent). The old code fell through and kept a
+                // "recording" foreground notification up while recording
+                // NOTHING — the worst kind of silent failure. The consent
+                // token is gone, so log the gap, alert loudly, and stop.
+                if (!isRecording) {
+                    if (RecordingHealth.desired(this)) {
+                        handleUnexpectedStop(RecordingHealth.REASON_PROCESS_RESTARTED)
+                    } else {
+                        stopSelf()
+                    }
+                    return START_NOT_STICKY
+                }
+                return START_STICKY
             }
         }
-        return START_STICKY
     }
 
-    private fun startForegroundWithNotification() {
+    /** Log + announce an unexpected stop, then shut the service down. */
+    private fun handleUnexpectedStop(reason: String) {
+        if (stopHandled) return
+        stopHandled = true
+        isRecording = false
+        val wasDesired = RecordingHealth.desired(this)
+        RecordingHealth.recordGap(this, reason)
+        stopRecordingInternal()
+        if (wasDesired && Prefs.autoResume(this)) {
+            RecordingAlerts.postStopped(this, reason, force = true)
+        }
+        stopSelf()
+    }
+
+    private fun startForegroundWithNotification(): Boolean {
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.notification_channel),
@@ -164,11 +327,16 @@ class RecordingService : Service() {
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
             .createNotificationChannel(channel)
         // Framework startForeground with the mediaProjection type (API 29+).
-        startForeground(
-            NOTIFICATION_ID,
-            buildNotification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
-        )
+        return try {
+            startForeground(
+                NOTIFICATION_ID,
+                buildNotification(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION,
+            )
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun buildNotification(): Notification {
@@ -188,6 +356,14 @@ class RecordingService : Service() {
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentIntent(openPending)
             .setOngoing(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setWhen(
+                RecordingHealth.sessionStartedAt(this)
+                    .takeIf { it > 0 } ?: System.currentTimeMillis(),
+            )
+            .setShowWhen(true)
+            .setUsesChronometer(true)
             .addAction(android.R.drawable.ic_media_pause, getString(R.string.stop), stopPending)
             // 0.1.2: instant replay from the notification itself. The tap
             // opens MainActivity, which jumps straight to playback from
@@ -217,96 +393,218 @@ class RecordingService : Service() {
         )
     }
 
-    private fun startRecording(resultCode: Int, data: Intent) {
-        if (isRecording) return
+    private fun startRecording(resultCode: Int, data: Intent): Boolean {
+        if (isRecording) return true
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val projection = manager.getMediaProjection(resultCode, data) ?: return
+        val projection = manager.getMediaProjection(resultCode, data) ?: return false
         mediaProjection = projection
         projection.registerCallback(projectionCallback, handler)
 
         val metrics = DisplayMetrics()
         (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+        densityDpi = metrics.densityDpi
 
         val first = RecordingStore.newSegmentFile(this)
-        val next = RecordingStore.newSegmentFile(this)
         writingFile = first
-        pendingFile = next
         ActiveFiles.markActive(first)
-        ActiveFiles.markActive(next)
-
-        val rec = createRecorder(first).also { recorder = it }
-        // Listen for rotation BEFORE starting, so no event is missed.
-        rec.setOnInfoListener { _, what, _ ->
-            if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED ||
-                what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED
-            ) {
-                rotateSegment(rec)
-            }
-        }
+        activeConfigIndex = 0
+        val config = encoderConfigs[0]
         try {
+            val rec = createRecorder(first, config)
+            recorder = rec
+            attachRecorderListeners(rec)
             rec.prepare()
-        } catch (_: Exception) {
-            ActiveFiles.markDone(first)
-            ActiveFiles.markDone(next)
-            writingFile = null
-            pendingFile = null
-            stopRecording()
-            return
+            // 1.1.2: the ONE VirtualDisplay for this consent token.
+            // Android 14+ throws SecurityException ("Cannot create
+            // VirtualDisplay with non-current MediaProjection") on any
+            // second creation, so rotation and encoder recovery below
+            // NEVER recreate it — they only call setSurface()/resize().
+            virtualDisplay = projection.createVirtualDisplay(
+                "TimeMachine",
+                config.width,
+                config.height,
+                densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                rec.surface,
+                null,
+                handler,
+            ) ?: throw IllegalStateException("createVirtualDisplay returned null")
+            vdWidth = config.width
+            vdHeight = config.height
+            rec.start()
+        } catch (t: Throwable) {
+            RecordingHealth.recordErrorDetail(this, "start failed: $t")
+            stopRecordingInternal()
+            return false
         }
-        virtualDisplay = projection.createVirtualDisplay(
-            "TimeMachine",
-            RecordingStore.RECORD_WIDTH,
-            RecordingStore.RECORD_HEIGHT,
-            metrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            rec.surface,
-            null,
-            handler,
-        )
-        rec.start()
         isRecording = true
+        stopping = false
+        sessionStartedElapsed = SystemClock.elapsedRealtime()
+        stallDetector.reset(sessionStartedElapsed, first.absolutePath)
+        RecordingHealth.setEncoderConfig(this, config.toString())
+        RecordingHealth.markSessionStarted(this)
+        // 1.1.3: the foreground notification was built BEFORE
+        // markSessionStarted, so its chronometer base was the PREVIOUS
+        // session's start (or now, on first run) and nothing ever
+        // refreshed it. Re-post it now that the start time is recorded.
+        runCatching {
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                .notify(NOTIFICATION_ID, buildNotification())
+        }
+        RecordingAlerts.cancel(this)
+        handler.removeCallbacks(watchdog)
+        handler.postDelayed(watchdog, 30_000)
+        scheduleSegmentTimer()
 
         // 0.1.3: start the smart-marker watchers (app changes + calls).
-        // Both are best-effort: they silently do nothing when their
-        // permission was not granted — recording is unaffected.
         startMarkerWatchers()
-
-        // Reserve the next 10-minute file without dropping frames.
-        rec.setNextOutputFile(next)
 
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TimeMachine:recording")
-            .also { it.acquire(24L * 60 * 60 * 1000) }
+            .also {
+                it.setReferenceCounted(false)
+                it.acquire(24L * 60 * 60 * 1000)
+            }
+        return true
     }
+
+    private fun attachRecorderListeners(rec: MediaRecorder) {
+        rec.setOnErrorListener { _, what, extra ->
+            // Ignore errors from a recorder already swapped out, and any
+            // error raised while a swap/stop is already handling things.
+            if (rec !== recorder || stopping || swapping || sessionDead) return@setOnErrorListener
+            RecordingHealth.recordErrorDetail(this, "onError what=$what extra=$extra")
+            handler.post {
+                if (rec === recorder && !stopping && !sessionDead &&
+                    !attemptEncoderRecovery("onError $what/$extra")
+                ) {
+                    handleUnexpectedStop(
+                        if (sessionDead) RecordingHealth.REASON_PROJECTION_STOPPED
+                        else RecordingHealth.REASON_ENCODER_STALL,
+                    )
+                }
+            }
+        }
+        // No max-duration/max-filesize info handling: rotation is driven
+        // by segmentTimer + surface swap (1.1.2), not by the recorder.
+    }
+
+    /** Encoder recovery = surface swap on the same VirtualDisplay. */
+    private fun attemptEncoderRecovery(cause: String): Boolean =
+        swapRecorder(cause, activeConfigIndex, isRecovery = true)
 
     /**
-     * Called when MediaRecorder reaches max duration/size and switches to
-     * the reserved next file. The file it was writing is now finalized
-     * (its MP4 header was written by the switch), so it becomes playable;
-     * the new pending file is reserved and marked active.
+     * 1.1.2 unified rotation + recovery: prepare and start a fresh
+     * MediaRecorder for a new segment file, point the existing
+     * VirtualDisplay at its surface (resizing the display first if a
+     * fallback config changes resolution), then finalize the old
+     * recorder. The VirtualDisplay and MediaProjection are never
+     * recreated. Tries progressively lighter configs; returns false
+     * only if every config failed, in which case the caller stops
+     * cleanly and alerts for one-tap resume with fresh consent.
      */
-    private fun rotateSegment(rec: MediaRecorder) {
-        val finished = writingFile
-        ActiveFiles.markDone(finished)
-        writingFile = pendingFile
-        val newNext = RecordingStore.newSegmentFile(this)
-        pendingFile = newNext
-        ActiveFiles.markActive(newNext)
-        runCatching { rec.setNextOutputFile(newNext) }
-        // Housekeeping on every rotation: enforce the 24h window.
-        Thread { RecordingStore.applyRetention(this) }.start()
+    private fun swapRecorder(cause: String, fromIndex: Int, isRecovery: Boolean): Boolean {
+        lastSwapKeptOldRecorder = false
+        val vd = virtualDisplay ?: return false
+        if (stopping || swapping || sessionDead) return false
+        swapping = true
+        try {
+            for (index in fromIndex until encoderConfigs.size) {
+                if (sessionDead || stopping) break
+                val config = encoderConfigs[index]
+                val newFile = RecordingStore.newSegmentFile(this)
+                var newRec: MediaRecorder? = null
+                try {
+                    newRec = createRecorder(newFile, config)
+                    attachRecorderListeners(newRec)
+                    newRec.prepare()
+                    // Start first so the encoder is running when frames
+                    // arrive; the old recorder keeps the surface until
+                    // the swap instant, so the gap is a few frames.
+                    newRec.start()
+                    if (config.width != vdWidth || config.height != vdHeight) {
+                        vd.resize(config.width, config.height, densityDpi)
+                        vdWidth = config.width
+                        vdHeight = config.height
+                    }
+                    vd.setSurface(newRec.surface)
+                    // Swap committed: finalize the old segment.
+                    val oldRec = recorder
+                    val oldFile = writingFile
+                    recorder = newRec
+                    writingFile = newFile
+                    ActiveFiles.markActive(newFile)
+                    activeConfigIndex = index
+                    runCatching { oldRec?.stop() }
+                    runCatching { oldRec?.reset() }
+                    runCatching { oldRec?.release() }
+                    ActiveFiles.markDone(oldFile)
+                    isRecording = true
+                    // 1.1.3: post-commit bookkeeping must never throw into
+                    // the catch below — the surface is already swapped, so
+                    // treating this as a failed attempt would release the
+                    // NEW recorder while the VirtualDisplay points at it.
+                    runCatching {
+                        stallDetector.reset(SystemClock.elapsedRealtime(), newFile.absolutePath)
+                        RecordingHealth.setEncoderConfig(this, config.toString())
+                        RecordingHealth.heartbeat(this)
+                        scheduleSegmentTimer()
+                        if (isRecovery) {
+                            RecordingHealth.recordRecovery(this, true, config.toString())
+                            RecordingHealth.recordGap(this, RecordingHealth.REASON_ENCODER_RECOVERED)
+                        }
+                    }
+                    return true
+                } catch (t: Throwable) {
+                    RecordingHealth.recordErrorDetail(
+                        this, "swap $cause config $config failed: $t",
+                    )
+                    // 1.1.3: stop before reset (the recorder was started),
+                    // and always delete the attempt's file: it was never
+                    // committed, so it can only be an unfinalized partial
+                    // that would otherwise sit in the timeline as a
+                    // skipped/unplayable segment (the old code deleted it
+                    // only when it was exactly 0 bytes).
+                    runCatching { newRec?.stop() }
+                    runCatching { newRec?.reset() }
+                    runCatching { newRec?.release() }
+                    runCatching { newFile.delete() }
+                    // Old recorder may still hold the surface if we failed
+                    // before setSurface; loop tries the next config.
+                }
+            }
+            if (isRecovery) {
+                RecordingHealth.recordRecovery(
+                    this, false, encoderConfigs[activeConfigIndex].toString(),
+                )
+            }
+            // Every attempt failed before setSurface (post-commit code
+            // cannot throw into the catch), so the previous recorder —
+            // if one exists — still owns the surface. A plain rotation
+            // may keep it recording; a recovery may not, because the old
+            // recorder is the thing that stalled/errored.
+            lastSwapKeptOldRecorder =
+                !isRecovery && recorder != null && writingFile != null &&
+                    !sessionDead && !stopping
+            isRecording = false
+            return false
+        } finally {
+            swapping = false
+        }
     }
 
-    private fun createRecorder(file: File): MediaRecorder {
+    private fun createRecorder(file: File, config: EncoderConfig): MediaRecorder {
         val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(this) else MediaRecorder()
         rec.apply {
             setVideoSource(MediaRecorder.VideoSource.SURFACE)
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             setVideoEncoder(MediaRecorder.VideoEncoder.H264)
-            setVideoSize(RecordingStore.RECORD_WIDTH, RecordingStore.RECORD_HEIGHT)
-            setVideoFrameRate(RecordingStore.RECORD_FPS)
-            setVideoEncodingBitRate(RecordingStore.RECORD_BITRATE)
-            setMaxDuration(RecordingStore.SEGMENT_MS.toInt())
+            setVideoSize(config.width, config.height)
+            setVideoFrameRate(config.fps)
+            setVideoEncodingBitRate(config.bitrate)
+            // 1.1.2: no setMaxDuration/setMaxFileSize/setNextOutputFile.
+            // That rotation path threw on HyperOS at the 60s boundary;
+            // segmentTimer + surface swap owns rotation now.
             setOutputFile(file.absolutePath)
         }
         return rec
@@ -452,36 +750,53 @@ class RecordingService : Service() {
         }.getOrNull()
     }
 
-    fun stopRecording() {
-        if (!isRecording && recorder == null) return
+    fun stopRecording() = stopRecordingInternal()
+
+    private fun stopRecordingInternal() {
+        // 1.1.2: always clean up and clear state, even if a failed swap
+        // already set isRecording=false / recorder=null while the
+        // VirtualDisplay, projection and wake lock were still held.
+        // The old early-return left recording=true in the UI after a
+        // system stop.
+        stopping = true
         isRecording = false
+        handler.removeCallbacks(watchdog)
+        handler.removeCallbacks(segmentTimer)
         stopMarkerWatchers()
-        // stop() finalizes the file being written (writes its MP4 header).
         runCatching { recorder?.stop() }
         runCatching { recorder?.reset() }
         runCatching { recorder?.release() }
         recorder = null
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
+        vdWidth = 0
+        vdHeight = 0
         runCatching { mediaProjection?.unregisterCallback(projectionCallback) }
         runCatching { mediaProjection?.stop() }
         mediaProjection = null
         runCatching { wakeLock?.release() }
         wakeLock = null
-        // The file being written is now finalized and playable.
         ActiveFiles.markDone(writingFile)
         writingFile = null
-        // The reserved next file was never written: delete the empty
-        // placeholder instead of leaving a 0-byte file in the timeline.
-        pendingFile?.let { if (it.exists() && it.length() == 0L) it.delete() }
-        ActiveFiles.markDone(pendingFile)
-        pendingFile = null
         Thread { RecordingStore.applyRetention(this) }.start()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Swiping the app from recents must NOT stop recording; the
+        // foreground service keeps running with its visible notification.
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
-        stopRecording()
+        val wasRecording = isRecording
+        stopRecordingInternal()
+        if (wasRecording && RecordingHealth.desired(this)) {
+            RecordingHealth.recordGap(this, RecordingHealth.REASON_SERVICE_DESTROYED)
+            RecordingAlerts.postStopped(
+                this, RecordingHealth.REASON_SERVICE_DESTROYED, force = true,
+            )
+        }
         super.onDestroy()
     }
 }

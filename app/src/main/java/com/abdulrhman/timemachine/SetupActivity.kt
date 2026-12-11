@@ -51,6 +51,7 @@ class SetupActivity : BaseActivity() {
     private lateinit var notifAccessStatus: TextView
     private lateinit var usageAccessStatus: TextView
     private lateinit var phoneStateStatus: TextView
+    private lateinit var fullScreenStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,8 +64,20 @@ class SetupActivity : BaseActivity() {
         notifAccessStatus = findViewById(R.id.notifAccessStatus)
         usageAccessStatus = findViewById(R.id.usageAccessStatus)
         phoneStateStatus = findViewById(R.id.phoneStateStatus)
+        fullScreenStatus = findViewById(R.id.fullScreenStatus)
 
         autoResumeSwitch.isChecked = Prefs.autoResume(this)
+        fullScreenStatus.text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE)
+                as android.app.NotificationManager
+            if (nm.canUseFullScreenIntent()) {
+                getString(R.string.full_screen_on)
+            } else {
+                getString(R.string.full_screen_off)
+            }
+        } else {
+            getString(R.string.full_screen_on)
+        }
         autoResumeSwitch.setOnCheckedChangeListener { _, checked ->
             Prefs.setAutoResume(this, checked)
         }
@@ -93,6 +106,43 @@ class SetupActivity : BaseActivity() {
             openXiaomiAutostart()
         }
         findViewById<Button>(R.id.doneButton).setOnClickListener { finish() }
+        findViewById<Button>(R.id.notificationButton).setOnClickListener {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(
+                    arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4,
+                )
+            } else {
+                runCatching {
+                    startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                    )
+                }.onFailure {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:$packageName")
+                    })
+                }
+            }
+        }
+        findViewById<Button>(R.id.fullScreenButton).setOnClickListener {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                runCatching {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                            Uri.parse("package:$packageName"),
+                        ),
+                    )
+                }.onFailure {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:$packageName")
+                    })
+                }
+            }
+        }
 
         // 0.1.3: marker permissions — each opens its own Settings screen.
         // Granting is entirely the user's choice; without a grant that

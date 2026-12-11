@@ -151,4 +151,37 @@
     <string name="nav_timeline">时间线</string>
     <string name="nav_search">搜索</string>
     <string name="nav_settings">设置</string>
+
+    <!-- 1.1.0 background reliability -->
+    <string name="alert_channel">Recording stopped alert</string>
+    <string name="alert_channel_desc">Immediate high-priority alert if recording stops unexpectedly, with one-tap resume.</string>
+    <string name="alert_stopped_title">⚠️ TimeMachine recording stopped</string>
+    <string name="alert_stopped_text">Recording stopped: %1$s. Tap “Start recording now” to resume immediately so no new moments are lost.</string>
+    <string name="alert_dismiss">Don’t resume</string>
+    <string name="resume_banner_text">⚠️ Recording is stopped now (%1$s). Resume it with one tap.</string>
+    <string name="gaps_title">Recent recording gaps (when it stopped and why):</string>
+    <string name="gap_reason_user_stop">You stopped it</string>
+    <string name="gap_reason_projection">The system stopped screen sharing (screen lock or share stopped)</string>
+    <string name="gap_reason_encoder">The video encoder stopped writing</string>
+    <string name="gap_reason_start_failed">Recording failed to start</string>
+    <string name="gap_reason_process">The system killed the app in the background</string>
+    <string name="gap_reason_service">The recording service was closed</string>
+    <string name="gap_reason_storage">Storage is almost full</string>
+    <string name="gap_reason_boot">The phone rebooted</string>
+    <string name="gap_reason_unlock">The phone was unlocked while recording was stopped</string>
+    <string name="gap_reason_updated">The app was updated</string>
+    <string name="gap_reason_consent">Screen-capture consent was denied</string>
+    <string name="gap_reason_unknown">Unknown reason</string>
+    <string name="tile_label">TimeMachine</string>
+    <string name="tile_recording">Recording now</string>
+    <string name="tile_stopped">Stopped — tap to start</string>
+    <string name="open_notification_settings">Open notification settings</string>
+    <string name="full_screen_on">✓ Full-screen stop alert: allowed.</string>
+    <string name="full_screen_off">✗ Full-screen stop alert: not allowed — allow it so the alert appears immediately even on the lock screen.</string>
+    <string name="open_full_screen_settings">Allow full-screen alert</string>
+    <string name="tile_hint">Quick Settings tile: pull down the shade, edit tiles, and add “TimeMachine” to see recording state and start/stop with one tap.</string>
+    <string name="background_unrestricted_hint">On HyperOS also: Settings → Apps → TimeMachine → Battery → “No restrictions”, enable Autostart, and lock the app in Recents. The app cannot read the autostart state, so check it yourself.</string>
+    <string name="gap_reason_recovered">Encoder stalled; recording auto-recovered</string>
+    <string name="gap_reason_stall">Encoder stalled and auto-recovery failed</string>
+    <string name="diagnostics_title">Diagnostics (tap to share as text):</string>
 </resources>

@@ -155,4 +155,37 @@
     <string name="nav_timeline">الخط الزمني</string>
     <string name="nav_search">البحث</string>
     <string name="nav_settings">الإعدادات</string>
+
+    <!-- 1.1.0 background reliability -->
+    <string name="alert_channel">تنبيه توقف التسجيل</string>
+    <string name="alert_channel_desc">تنبيه فوري عالي الأولوية إذا توقف التسجيل فجأة، مع زر استئناف بضغطة واحدة.</string>
+    <string name="alert_stopped_title">⚠️ توقف تسجيل آلة الزمن</string>
+    <string name="alert_stopped_text">توقف التسجيل: %1$s. اضغط «ابدأ التسجيل الآن» لاستئنافه فوراً حتى لا تضيع لحظات جديدة.</string>
+    <string name="alert_dismiss">لا أريد الاستئناف</string>
+    <string name="resume_banner_text">⚠️ التسجيل متوقف الآن (%1$s). استأنفه بضغطة واحدة.</string>
+    <string name="gaps_title">فجوات التسجيل الأخيرة (متى توقف ولماذا):</string>
+    <string name="gap_reason_user_stop">أوقفته أنت</string>
+    <string name="gap_reason_projection">أوقف النظام مشاركة الشاشة (قفل الشاشة أو إيقاف المشاركة)</string>
+    <string name="gap_reason_encoder">توقف مشفّر الفيديو عن الكتابة</string>
+    <string name="gap_reason_start_failed">فشل بدء التسجيل</string>
+    <string name="gap_reason_process">قتل النظام التطبيق في الخلفية</string>
+    <string name="gap_reason_service">أُغلقت خدمة التسجيل</string>
+    <string name="gap_reason_storage">مساحة التخزين ممتلئة تقريباً</string>
+    <string name="gap_reason_boot">أُعيد تشغيل الجوال</string>
+    <string name="gap_reason_unlock">فُتح قفل الجوال والتسجيل متوقف</string>
+    <string name="gap_reason_updated">حُدّث التطبيق</string>
+    <string name="gap_reason_consent">رُفضت موافقة تسجيل الشاشة</string>
+    <string name="gap_reason_unknown">سبب غير معروف</string>
+    <string name="tile_label">آلة الزمن</string>
+    <string name="tile_recording">يسجّل الآن</string>
+    <string name="tile_stopped">متوقف — اضغط للبدء</string>
+    <string name="open_notification_settings">فتح إعدادات الإشعارات</string>
+    <string name="full_screen_on">✓ تنبيه ملء الشاشة عند التوقف: مسموح.</string>
+    <string name="full_screen_off">✗ تنبيه ملء الشاشة عند التوقف: غير مسموح — اسمح به ليظهر التنبيه فوراً حتى والشاشة مقفلة.</string>
+    <string name="open_full_screen_settings">السماح بتنبيه ملء الشاشة</string>
+    <string name="tile_hint">بلاطة الإعدادات السريعة: اسحب شريط الإشعارات، اضغط تعديل البلاطات، وأضف «آلة الزمن» لترى حالة التسجيل وتبدأه أو توقفه بضغطة.</string>
+    <string name="background_unrestricted_hint">وفي HyperOS أيضاً: الإعدادات ← التطبيقات ← آلة الزمن ← البطارية ← «بلا قيود»، وفعّل «التشغيل التلقائي»، واقفل التطبيق في التطبيقات الأخيرة. حالة التشغيل التلقائي لا يستطيع التطبيق قراءتها، فتأكد منها بنفسك.</string>
+    <string name="gap_reason_recovered">توقف المشفّر واستُعيد التسجيل تلقائياً دون تدخل</string>
+    <string name="gap_reason_stall">توقف مشفّر الفيديو وفشل الاسترداد التلقائي</string>
+    <string name="diagnostics_title">التشخيص (اضغط للمشاركة كنص):</string>
 </resources>

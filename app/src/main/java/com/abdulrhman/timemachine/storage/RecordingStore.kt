@@ -5,7 +5,9 @@ import android.media.MediaMetadataRetriever
 import android.os.Environment
 import java.io.File
 import java.text.SimpleDateFormat
+import android.os.StatFs
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.Date
 import java.util.Locale
 
@@ -55,7 +57,11 @@ object ActiveFiles {
 }
 
 object RecordingStore {
-    const val SEGMENT_MS = 10L * 60 * 1000          // 10-minute files
+    // 1.1.0: 60-second files. A sudden process kill / battery pull can
+    // only lose the unfinalized tail, so the worst case is now ~1 minute
+    // instead of ~10. Trade-off: up to 1440 files/day, so duration
+    // probing is cached below and the UI caps how many rows it renders.
+    const val SEGMENT_MS = 60L * 1000
     const val RETENTION_MS = 24L * 60 * 60 * 1000   // 24-hour rolling window
     const val TRASH_RETENTION_MS = 7L * 24 * 60 * 60 * 1000 // trash: 7 days
     const val RECORD_WIDTH = 1280
@@ -117,8 +123,28 @@ object RecordingStore {
      * (`moov` atom). MediaMetadataRetriever returns a duration only when
      * the header exists, so this is the cheapest reliable "is this file
      * actually playable?" check. */
+    private val probeCache = ConcurrentHashMap<String, Long>()
+
     fun probeDurationMs(file: File): Long {
-        if (!file.exists() || file.length() < 64 * 1024) return 0
+        // 1.1.3: no minimum-size gate. A finalized segment of a static
+        // screen (or a short final segment) can legitimately be well
+        // under 64 KB; the old gate reported duration 0 for it, so it
+        // vanished from the timeline and quarantineOrphanSegments then
+        // renamed a VALID recording to .broken. The retriever itself is
+        // the validity check: an unfinalized file throws / has no
+        // duration regardless of size.
+        if (!file.exists() || file.length() == 0L) return 0
+        val cacheKey = file.absolutePath + "|" + file.length() + "|" + file.lastModified()
+        probeCache[cacheKey]?.let { return it }
+        // Bound the cache: one entry per segment, ~1440/day, and the
+        // process can live for days. Clearing is safe (re-probe on miss).
+        if (probeCache.size > 4096) probeCache.clear()
+        val probed = probeDurationUncached(file)
+        if (probed > 0) probeCache[cacheKey] = probed
+        return probed
+    }
+
+    private fun probeDurationUncached(file: File): Long {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(file.absolutePath)
@@ -198,6 +224,12 @@ object RecordingStore {
      * 4. Quotas are enforced oldest-first (recordings 8 GB, trash 3 GB).
      * Files currently being recorded are never touched.
      */
+    // 1.1.3: synchronized — retention is spawned every rotation (60s),
+    // on stop, on watchdog storage pressure, and hourly by
+    // CleanupJobService, all on separate threads with no coordination.
+    // Two concurrent runs could transcode the same expired segment to
+    // the same trash destination and delete/rename under each other.
+    @Synchronized
     fun applyRetention(context: Context) {
         val now = System.currentTimeMillis()
         // 0.1.3: pinned segments are never rotated, trashed, or deleted —
@@ -261,6 +293,37 @@ object RecordingStore {
     }
 
     fun deletePermanently(seg: Segment): Boolean = seg.file.delete()
+
+    /** Free bytes on the volume holding the recordings. */
+    fun freeSpaceBytes(context: Context): Long = try {
+        StatFs(segmentsDir(context).absolutePath).availableBytes
+    } catch (_: Exception) {
+        Long.MAX_VALUE
+    }
+
+    /**
+     * 1.1.0 orphan validation on (re)start: a segment left unfinalized by
+     * a sudden kill has no moov atom and can never play. There is no safe
+     * way to rebuild that header, so quarantine it as .broken (kept on
+     * disk for inspection, out of the timeline) instead of leaving a
+     * silent hole that looks like a recording. Recent files and pinned
+     * segments are left alone. Returns how many were quarantined.
+     */
+    @Synchronized
+    fun quarantineOrphanSegments(context: Context): Int {
+        val pinned = PinStore.pinnedSegmentNames(context)
+        val cutoff = System.currentTimeMillis() - 120_000
+        var count = 0
+        for (seg in listAllSegments(context)) {
+            if (ActiveFiles.isActive(seg.file)) continue
+            if (seg.file.name in pinned) continue
+            if (seg.sizeBytes == 0L || seg.durationMs > 0) continue
+            if (seg.file.lastModified() > cutoff) continue
+            val dest = File(seg.file.parentFile, seg.file.name + ".broken")
+            if (runCatching { seg.file.renameTo(dest) }.getOrDefault(false)) count++
+        }
+        return count
+    }
 
     private fun enforceQuota(dir: File, maxBytes: Long, protected: Set<String> = emptySet()) {
         var total = totalBytes(dir)

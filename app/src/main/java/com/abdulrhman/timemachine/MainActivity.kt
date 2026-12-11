@@ -13,6 +13,8 @@ import android.graphics.Bitmap
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
@@ -113,6 +115,8 @@ class MainActivity : BaseActivity() {
         stopButton = findViewById(R.id.stopButton)
 
         scheduleCleanup(this)
+        // 1.1.0: quarantine any segment left unfinalized by a sudden kill.
+        Thread { RecordingStore.quarantineOrphanSegments(this) }.start()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -148,6 +152,7 @@ class MainActivity : BaseActivity() {
         findViewById<Button>(R.id.replay30Button).setOnClickListener { replay(30) }
         findViewById<Button>(R.id.replay5Button).setOnClickListener { replay(5 * 60) }
         findViewById<Button>(R.id.replay15Button).setOnClickListener { replay(15 * 60) }
+        findViewById<Button>(R.id.resumeNowButton).setOnClickListener { requestCapture() }
 
         // 1.0.0 bottom navigation over the existing screens.
         val mainScroll = findViewById<ScrollView>(R.id.mainScroll)
@@ -188,6 +193,15 @@ class MainActivity : BaseActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
+        // 1.1.0: tapping the resume alert while this activity already
+        // exists used to do nothing (auto-start was only checked in
+        // onCreate). Now it goes straight to the consent request.
+        if (intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true &&
+            Prefs.autoResume(this) && !RecordingService.isRecording
+        ) {
+            requestCapture()
+        }
+        refresh()
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -197,6 +211,7 @@ class MainActivity : BaseActivity() {
 
     private fun requestCapture() {
         if (RecordingService.isRecording) return
+        RecordingHealth.setDesired(this, true)
         startActivityForResult(projectionManager.createScreenCaptureIntent(), REQUEST_CAPTURE)
     }
 
@@ -216,14 +231,49 @@ class MainActivity : BaseActivity() {
                 }
                 refresh()
             } else {
+                RecordingHealth.setDesired(this, false)
+                RecordingHealth.recordGap(this, RecordingHealth.REASON_CONSENT_DENIED)
                 Toast.makeText(this, R.string.consent_denied, Toast.LENGTH_SHORT).show()
+                refresh()
             }
+        }
+    }
+
+    // 1.1.2: while visible, keep status/buttons/banner in sync with the
+    // service every 2s. Before, refresh only ran onResume, so if
+    // recording stopped while he watched the screen the UI kept showing
+    // recording=true with Stop enabled (state desync in his screenshot).
+    private val uiSyncHandler = Handler(Looper.getMainLooper())
+    private val uiSync = object : Runnable {
+        override fun run() {
+            val recording = RecordingService.isRecording
+            statusText.text = if (recording) {
+                getString(R.string.status_recording)
+            } else {
+                getString(R.string.status_stopped)
+            }
+            startButton.isEnabled = !recording
+            stopButton.isEnabled = recording
+            findViewById<View>(R.id.resumeBanner).visibility =
+                if (RecordingHealth.desired(this@MainActivity) && !recording) {
+                    View.VISIBLE
+                } else {
+                    View.GONE
+                }
+            uiSyncHandler.postDelayed(this, 2_000)
         }
     }
 
     override fun onResume() {
         super.onResume()
         refresh()
+        uiSyncHandler.removeCallbacks(uiSync)
+        uiSyncHandler.postDelayed(uiSync, 2_000)
+    }
+
+    override fun onPause() {
+        uiSyncHandler.removeCallbacks(uiSync)
+        super.onPause()
     }
 
     /**
@@ -320,7 +370,9 @@ class MainActivity : BaseActivity() {
         if (segments.isEmpty() && result.inProgress.isEmpty()) {
             addHeader(getString(R.string.no_recordings_yet))
         }
-        for (seg in segments) timelineContainer.addView(rowView(inflater, seg))
+        // 1.1.0: 60s segments => cap rendered rows; older moments stay
+        // reachable via replay/search/playback.
+        for (seg in segments.take(240)) timelineContainer.addView(rowView(inflater, seg))
         addHeader(getString(R.string.header_trash))
         if (trash.isEmpty()) addHeader(getString(R.string.trash_empty))
         for (seg in trash) timelineContainer.addView(rowView(inflater, seg))
@@ -337,6 +389,54 @@ class MainActivity : BaseActivity() {
             result.inProgress.firstOrNull()?.let { it.startMillis to now },
             now,
         )
+        // 1.1.0 resume banner + visible gap log.
+        val showBanner = RecordingHealth.desired(this) && !RecordingService.isRecording
+        findViewById<View>(R.id.resumeBanner).visibility =
+            if (showBanner) View.VISIBLE else View.GONE
+        if (showBanner) {
+            val reason = RecordingHealth.reasonText(
+                this, RecordingHealth.lastStopReason(this),
+            )
+            findViewById<TextView>(R.id.resumeBannerText).text =
+                getString(R.string.resume_banner_text, reason)
+        }
+        val gaps = RecordingHealth.gaps(this).take(5)
+        val gapsView = findViewById<TextView>(R.id.gapsText)
+        // 1.1.1 diagnostics he can screenshot or tap to share as text:
+        // last stop + precise sub-reason, segments, free storage,
+        // encoder config, and auto-recovery attempts.
+        val diag = buildString {
+            append(getString(R.string.diagnostics_title)).append("\n")
+            append("version=").append(runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?").append(" recording=").append(RecordingService.isRecording).append("\n")
+            append("lastStop=").append(
+                RecordingHealth.reasonText(this@MainActivity, RecordingHealth.lastStopReason(this@MainActivity)),
+            ).append(" @ ").append(formatTime(RecordingHealth.lastStopAt(this@MainActivity))).append("\n")
+            append("detail=").append(RecordingHealth.lastErrorDetail(this@MainActivity) ?: "-").append("\n")
+            append("segments=").append(segments.size + result.inProgress.size)
+                .append(" freeMB=").append(RecordingStore.freeSpaceBytes(this@MainActivity) / (1024 * 1024)).append("\n")
+            append("encoder=").append(RecordingHealth.encoderConfig(this@MainActivity) ?: "-").append("\n")
+            append("recoveries=").append(RecordingHealth.recoveryCount(this@MainActivity))
+                .append(" last=").append(RecordingHealth.recoveryLastResult(this@MainActivity) ?: "-")
+                .append(" @ ").append(formatTime(RecordingHealth.recoveryLastAt(this@MainActivity)))
+        }
+        gapsView.visibility = View.VISIBLE
+        gapsView.text = buildString {
+            if (gaps.isNotEmpty()) {
+                append(getString(R.string.gaps_title)).append("\n")
+                append(gaps.joinToString("\n") {
+                    "• " + formatTime(it.first) + " — " +
+                        RecordingHealth.reasonText(this@MainActivity, it.second)
+                }).append("\n\n")
+            }
+            append(diag)
+        }
+        gapsView.setOnClickListener {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, diag)
+            }
+            runCatching { startActivity(Intent.createChooser(send, null)) }
+        }
         statusText.text = if (RecordingService.isRecording) {
             getString(R.string.status_recording)
         } else {
@@ -573,7 +673,7 @@ class MainActivity : BaseActivity() {
     private fun buildTimelineStrip(segments: List<Segment>, markers: List<Marker>, pins: List<Pin>) {
         timelineStrip.removeAllViews()
         if (segments.isEmpty()) return
-        val ascending = segments.sortedBy { it.startMillis }
+        val ascending = segments.sortedBy { it.startMillis }.takeLast(240)
         val inflater = LayoutInflater.from(this)
         val views = HashMap<String, ImageView>()
         for (seg in ascending) {
@@ -703,7 +803,9 @@ class MainActivity : BaseActivity() {
         fun scheduleCleanup(context: Context) {
             val service = ComponentName(context, CleanupJobService::class.java)
             val job = JobInfo.Builder(1, service)
-                .setPeriodic(60 * 60 * 1000L)
+                // 15 min is JobScheduler's minimum periodic interval;
+                // the job doubles as the recording-health watchdog.
+                .setPeriodic(15 * 60 * 1000L)
                 .setPersisted(true)
                 .build()
             (context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler)

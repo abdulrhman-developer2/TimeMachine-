@@ -119,7 +119,7 @@ object ThumbnailCache {
         File(context.cacheDir, "thumbs").also { it.mkdirs() }
 
     private fun extractFrame(file: File, atMs: Long): Bitmap? {
-        if (!file.exists() || file.length() < 64 * 1024) return null
+        if (!file.exists() || file.length() == 0L) return null // 1.1.3: valid static-screen segments can be <64KB
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(file.absolutePath)

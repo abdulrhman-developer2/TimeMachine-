@@ -34,13 +34,32 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action
+        if (action == RecordingAlerts.ACTION_DISMISS) {
+            // User explicitly dismissed the stop alert: recording is no
+            // longer wanted, so do not nag again until they start it.
+            RecordingHealth.setDesired(context, false)
+            RecordingAlerts.cancel(context)
+            return
+        }
         if (action != Intent.ACTION_BOOT_COMPLETED &&
             action != "android.intent.action.QUICKBOOT_POWERON" &&
             action != Intent.ACTION_USER_PRESENT &&
             action != Intent.ACTION_MY_PACKAGE_REPLACED
         ) return
         if (!Prefs.autoResume(context)) return
-        postResumeNotification(context)
+        // 1.1.0: only prompt when recording was actually wanted. Before,
+        // every boot prompted even after a deliberate stop, and unlock
+        // was handled in code but never registered in the manifest.
+        if (!RecordingHealth.desired(context)) return
+        if (RecordingService.isRecording) return
+        val reason = when (action) {
+            Intent.ACTION_USER_PRESENT -> RecordingHealth.REASON_UNLOCK
+            Intent.ACTION_MY_PACKAGE_REPLACED -> RecordingHealth.REASON_PACKAGE_REPLACED
+            else -> RecordingHealth.REASON_BOOT
+        }
+        RecordingHealth.recordGap(context, reason)
+        MainActivity.scheduleCleanup(context)
+        RecordingAlerts.postStopped(context, reason, force = true)
     }
 
     companion object {
@@ -49,56 +68,12 @@ class BootReceiver : BroadcastReceiver() {
 
         fun postResumeNotification(context: Context) {
             if (RecordingService.isRecording) return
-            val manager =
-                context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channel = NotificationChannel(
-                RESUME_CHANNEL_ID,
-                context.getString(R.string.resume_channel),
-                NotificationManager.IMPORTANCE_HIGH,
+            RecordingAlerts.postStopped(
+                context,
+                RecordingHealth.lastStopReason(context)
+                    ?: RecordingHealth.REASON_PROJECTION_STOPPED,
+                force = true,
             )
-            manager.createNotificationChannel(channel)
-
-            val openIntent = Intent(context, MainActivity::class.java).apply {
-                putExtra(MainActivity.EXTRA_AUTO_START, true)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val pending = PendingIntent.getActivity(
-                context, 0, openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            // Best effort: opening the app directly from a boot/unlock
-            // broadcast is restricted on modern Android and may be ignored.
-            // The notification below is the reliable path.
-            runCatching { context.startActivity(openIntent) }
-
-            val notification = Notification.Builder(context, RESUME_CHANNEL_ID)
-                .setContentTitle(context.getString(R.string.resume_needed_title))
-                .setContentText(context.getString(R.string.resume_needed_text))
-                .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                .setContentIntent(pending)
-                .setFullScreenIntent(pending, true)
-                .addAction(
-                    android.R.drawable.ic_media_play,
-                    context.getString(R.string.resume_action),
-                    pending,
-                )
-                // 0.1.2: instant replay from the resume notification too —
-                // jump back 30 seconds / 5 minutes without opening the
-                // app first. The tap opens MainActivity, which jumps
-                // straight to playback.
-                .addAction(
-                    android.R.drawable.ic_media_rew,
-                    context.getString(R.string.replay_30),
-                    replayPending(context, 30),
-                )
-                .addAction(
-                    android.R.drawable.ic_media_rew,
-                    context.getString(R.string.replay_5),
-                    replayPending(context, 5 * 60),
-                )
-                .setAutoCancel(true)
-                .build()
-            manager.notify(RESUME_NOTIFICATION_ID, notification)
         }
 
         private fun replayPending(context: Context, seconds: Int): PendingIntent {
