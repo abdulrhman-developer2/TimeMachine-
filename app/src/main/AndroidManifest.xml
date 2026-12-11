@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Time Machine — AndroidManifest.
+  Permissions are deliberately minimal: no INTERNET (local-only by design),
+  no READ/WRITE_EXTERNAL_STORAGE (recordings live in app-private storage),
+  no microphone (video only, no audio track).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="com.abdulrhman.timemachine">
+
+    <!-- Screen capture runs in a foreground service (required since API 29,
+         typed since API 34). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- Auto-start prompt after boot (see BootReceiver: it can only show a
+         notification on API 35, it CANNOT start the capture service). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Ongoing recording notification (runtime permission on API 33+). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Keep recording alive when the device is idle (user must also exempt
+         the app from Xiaomi/HyperOS battery optimisation in Settings). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- 0.1.3 smart markers: usage access (foreground-app changes) and
+         phone state (call start/end). Both are granted by the user in
+         Settings / at runtime; without them those marker types are
+         simply skipped — recording is unaffected. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Exact alarms are NOT used; cleanup runs on JobScheduler instead. -->
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.TimeMachine"
+        tools:targetApi="35">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LanguageActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".SearchActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".player.PlaybackActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <service
+            android:name=".RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <service
+            android:name=".CleanupJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- 0.1.3: notification markers. The user grants notification
+             access in Settings (SetupActivity step 4); without it the
+             system never starts this service. -->
+        <service
+            android:name=".MarkerListenerService"
+            android:exported="false"
+            android:label="@string/marker_service_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 0.1.4: ML Kit on-device text recognition (bundled Latin model).
+             The manual build does not merge AAR manifests, so the entries
+             that Gradle's manifest merger would normally add from
+             mlkit-common are declared here by hand. The provider auto-
+             initialises ML Kit at app start; the discovery service is how
+             ML Kit finds the bundled recogniser at runtime. The
+             google_play_services_version meta-data is the literal value
+             from play-services-basement 18.4.0 (12451000). -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="com.abdulrhman.timemachine.mlkitinitprovider"
+            android:exported="false"
+            android:initOrder="100" />
+
+        <service
+            android:name="com.google.mlkit.common.internal.MlKitComponentDiscoveryService"
+            android:exported="false" />
+
+        <meta-data
+            android:name="com.google.android.gms.version"
+            android:value="12451000" />
+
+    </application>
+</manifest>

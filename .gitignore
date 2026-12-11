@@ -1,0 +1,19 @@
+*.iml
+.gradle
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+app/build
+app/release
+*.apk
+*.aab
+# Signing keys are never committed: the debug keystore lives only on the
+# builder's machine, so updates keep installing over previous versions.
+*.keystore
+.debug.keystore
+local.properties
+# Local recordings / caches (live in the app's private storage, not the repo).
+recordings/
+*.mp4
