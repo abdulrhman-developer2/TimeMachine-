@@ -17,13 +17,15 @@ android {
         // apps since 31 Aug 2026, but this prototype is sideload-only and
         // is NOT published to Play, so 35 is intentional here.
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.1.6"
+        versionCode = 8
+        versionName = "0.2.0"
     }
 
     buildTypes {
         release {
+            // No minification/obfuscation: not risking ML Kit / Tesseract reflection and JNI for size.
             isMinifyEnabled = false
+            isDebuggable = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

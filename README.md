@@ -23,12 +23,12 @@
 
 ## Install
 
-1. Download the latest APK from [**Releases**](../../releases) (e.g. `TimeMachine-0.1.6-debug.apk`).
+1. Download the latest APK from [**Releases**](../../releases) (e.g. `TimeMachine-0.2.0-release.apk`).
 2. Open it with the Android package installer (not a file manager — an APK is a zip-like file, and some file managers open it as an archive instead of installing it).
-3. If Play Protect warns you, tap **More details → Install anyway**. The app is sideloaded and signed with a debug key, so Play Protect flags it as unknown. The source is right here — read it.
+3. If Play Protect warns you, tap **More details → Install anyway**. The app is sideloaded outside Google Play, so Play Protect may flag it as unknown. The source is right here — read it.
 4. On first launch, pick your language, then follow **Automatic setup**: the ADB pre-grant (optional, one-time), battery-optimisation exemption, autostart (Xiaomi/HyperOS), and the marker permissions (notification access, usage access, phone state).
 
-Updates install over the previous version — do not uninstall, or your recordings will be deleted.
+Release updates install over previous release builds. **0.2.0 will not install over the earlier debug builds** (different signing key); uninstalling a debug build deletes its recordings.
 
 ## Build
 
@@ -62,10 +62,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - Fast app switches under ~20 s can be missed by the app-change markers (UsageStats is sampled).
 - On-screen text search (OCR) reads **Latin/English text (ML Kit) and Arabic text (on-device Tesseract, `ara.traineddata` fast model)**. Arabic accuracy is lower than Latin on small or low-contrast text, and the first full indexing pass is slower (Tesseract takes a few seconds per frame).
 - The OCR models are bundled, so the APK is ~23 MB.
-- Debug builds only for now; the app is sideload-only and is not on Google Play.
+- 0.2.0 is release-signed and non-debuggable, without code minification/obfuscation (to avoid risking ML Kit/Tesseract); the app is sideload-only and is not on Google Play.
 
 ## Changelog
 
+- **0.2.0** — First release-signed, non-debuggable build. Same features as 0.1.6, no minification. It will not install over debug builds; uninstalling a debug build deletes its recordings.
 - **0.1.6** — Arabic on-screen text search: on-device Tesseract OCR (`ara.traineddata`, fast model) reads Arabic words from frames and merges them with ML Kit's Latin OCR, so Arabic on screen is now searchable. First indexing pass is slower; Arabic accuracy is lower on small/low-contrast text.
 - **0.1.5** — 10 languages, first-launch language picker, language setting, search in all 10 languages (app names + "X ago" time queries), GitHub launch files.
 - **0.1.4** — Search by app, time, on-screen text (on-device ML Kit OCR), pinned notes, notification titles.

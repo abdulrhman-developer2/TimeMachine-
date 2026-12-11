@@ -27,6 +27,11 @@
 #     assets/tessdata/ara.traineddata.
 #
 # Output: app/build/outputs/apk/debug/app-debug.apk  (signed, debug key)
+# Release: BUILD_TYPE=release with TIMEMACHINE_RELEASE_KEYSTORE,
+# TIMEMACHINE_RELEASE_PASSWORD_FILE (and optional TIMEMACHINE_RELEASE_ALIAS,
+# default timemachine) pointing OUTSIDE this repository. No minification:
+# not risking ML Kit / Tesseract reflection and JNI. The manifest has no
+# android:debuggable, so the APK is non-debuggable.
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -48,6 +53,8 @@ for f in "$PLATFORM_JAR" "$BUILD_TOOLS/aapt2" "$BUILD_TOOLS/d8" "$BUILD_TOOLS/zi
     [ -e "$f" ] || { echo "MISSING: $f" >&2; exit 1; }
 done
 
+BUILD_TYPE="${BUILD_TYPE:-debug}"
+case "$BUILD_TYPE" in debug|release) ;; *) echo "BUILD_TYPE must be debug or release" >&2; exit 1;; esac
 BUILD_DIR="$PROJECT_DIR/build/manual"
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/gen" "$BUILD_DIR/classes" "$BUILD_DIR/dex"
@@ -61,7 +68,7 @@ echo "== 2. Link resources + manifest (aapt2 link)"
     -I "$PLATFORM_JAR" \
     --java "$BUILD_DIR/gen" \
     --min-sdk-version 29 --target-sdk-version 35 \
-    --version-code 7 --version-name 0.1.6 \
+    --version-code 8 --version-name 0.2.0 \
     --auto-add-overlay \
     "$BUILD_DIR/compiled.zip"
 
@@ -153,16 +160,28 @@ print("dex added:", sorted(os.path.basename(p) for p in glob.glob(os.path.join(d
 PY
 
 echo "== 7. Align (zipalign)"
-"$BUILD_TOOLS/zipalign" -f 4 "$BUILD_DIR/app.unaligned.apk" "$BUILD_DIR/app-debug.apk"
+"$BUILD_TOOLS/zipalign" -f 4 "$BUILD_DIR/app.unaligned.apk" "$BUILD_DIR/app-$BUILD_TYPE.apk"
 
-echo "== 8. Sign (debug key)"
-# The debug keystore lives OUTSIDE the wiped build dir on purpose:
-# 0.1.2 was signed with a fresh key because the script used to keep
-# the keystore inside build/manual (wiped every build), so 0.1.2 could
-# NOT be installed over 0.1.1 — Android rejects updates signed with a
-# different key. From now on the same key signs every debug build, so
-# future versions install over the previous one. (Debug key only; the
-# app is sideload-only and never published.)
+echo "== 8. Sign ($BUILD_TYPE key)"
+if [ "$BUILD_TYPE" = "release" ]; then
+    : "${TIMEMACHINE_RELEASE_KEYSTORE:?release keystore path required (outside repo)}"
+    : "${TIMEMACHINE_RELEASE_PASSWORD_FILE:?release password file required (outside repo)}"
+    [ -f "$TIMEMACHINE_RELEASE_KEYSTORE" ] || { echo "MISSING release keystore" >&2; exit 1; }
+    [ -f "$TIMEMACHINE_RELEASE_PASSWORD_FILE" ] || { echo "MISSING release password file" >&2; exit 1; }
+    # apksigner consumes one line per password from a file, so give it a
+    # private temporary copy with the (same) password on two lines.
+    PW_TMP="$(mktemp)"; chmod 600 "$PW_TMP"
+    head -n 1 "$TIMEMACHINE_RELEASE_PASSWORD_FILE" > "$PW_TMP"
+    head -n 1 "$TIMEMACHINE_RELEASE_PASSWORD_FILE" >> "$PW_TMP"
+    "$BUILD_TOOLS/apksigner" sign --ks "$TIMEMACHINE_RELEASE_KEYSTORE" \
+        --ks-key-alias "${TIMEMACHINE_RELEASE_ALIAS:-timemachine}" \
+        --ks-pass "file:$PW_TMP" --key-pass "file:$PW_TMP" \
+        --v2-signing-enabled true --v3-signing-enabled true \
+        "$BUILD_DIR/app-$BUILD_TYPE.apk"
+    rm -f "$PW_TMP"
+else
+# The debug keystore lives OUTSIDE the wiped build dir on purpose, so the
+# same key signs every debug build and debug updates install over each other.
 KEYSTORE="$PROJECT_DIR/.debug.keystore"
 if [ ! -f "$KEYSTORE" ]; then
     "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KEYSTORE" \
@@ -171,18 +190,19 @@ if [ ! -f "$KEYSTORE" ]; then
         -dname "CN=Android Debug,O=Android,C=US" -noprompt
 fi
 "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android \
-    --key-pass pass:android "$BUILD_DIR/app-debug.apk"
+    --key-pass pass:android "$BUILD_DIR/app-$BUILD_TYPE.apk"
+fi
 
 echo "== 9. Verify"
-"$BUILD_TOOLS/apksigner" verify --verbose "$BUILD_DIR/app-debug.apk"
+"$BUILD_TOOLS/apksigner" verify --verbose "$BUILD_DIR/app-$BUILD_TYPE.apk"
 # NOTE: do not pipe aapt2 into head here — with `set -o pipefail` a
 # SIGPIPE from head can abort the script before the copy step below.
-"$BUILD_TOOLS/aapt2" dump badging "$BUILD_DIR/app-debug.apk" > "$BUILD_DIR/badging.txt"
+"$BUILD_TOOLS/aapt2" dump badging "$BUILD_DIR/app-$BUILD_TYPE.apk" > "$BUILD_DIR/badging.txt"
 head -8 "$BUILD_DIR/badging.txt"
 
-OUT_DIR="$PROJECT_DIR/app/build/outputs/apk/debug"
+OUT_DIR="$PROJECT_DIR/app/build/outputs/apk/$BUILD_TYPE"
 mkdir -p "$OUT_DIR"
-cp "$BUILD_DIR/app-debug.apk" "$OUT_DIR/app-debug.apk"
+cp "$BUILD_DIR/app-$BUILD_TYPE.apk" "$OUT_DIR/app-$BUILD_TYPE.apk"
 echo
-echo "APK ready: $OUT_DIR/app-debug.apk"
-ls -la "$OUT_DIR/app-debug.apk"
+echo "APK ready: $OUT_DIR/app-$BUILD_TYPE.apk"
+ls -la "$OUT_DIR/app-$BUILD_TYPE.apk"
