@@ -4,7 +4,8 @@
 
 **Time Machine** is a personal, local-only Android app that continuously records your phone's screen, so you can go back to any moment of the last 24 hours — even if a message, a post, or a chat was deleted in the meantime. Instead of restoring the chat, you replay the recording.
 
-- **Always-on recording** — 720p / 15 fps video in 10-minute segments, a rolling 24-hour window.
+- **Always-on recording** — 720p / 15 fps video in 60-second segments, a rolling 24-hour window.
+- **Background reliability (1.1.x)** — persistent recording intent, a watchdog and gap log with stop reasons, a high-priority stop alert with one-tap resume, resume prompts after boot/unlock/update, a Quick Settings tile, and a HyperOS setup checklist. If recording stops, it says so instead of failing silently.
 - **Visual timeline** — one thumbnail per segment; tap to jump to that exact moment.
 - **Instant replay** — jump back 30 seconds, 5 minutes, or 15 minutes, from the app or from a notification.
 - **Smart markers** — a mark on the timeline when a notification arrives, when you switch apps, or when a call starts/ends. Tap a marker to jump to that moment.
@@ -23,28 +24,28 @@
 
 ## Install
 
-1. Download the latest APK from [**Releases**](../../releases) (e.g. `TimeMachine-1.0.0-release.apk`).
+1. Download the latest APK from [**Releases**](../../releases) — currently **`TimeMachine-1.1.3-release.apk`**, the recommended release. The 1.1.0 and 1.1.1 pre-releases are published for history only and have known recording bugs; do not install them.
 2. Open it with the Android package installer (not a file manager — an APK is a zip-like file, and some file managers open it as an archive instead of installing it).
 3. If Play Protect warns you, tap **More details → Install anyway**. The app is sideloaded outside Google Play, so Play Protect may flag it as unknown. The source is right here — read it.
 4. On first launch, pick your language, then follow **Automatic setup**: the ADB pre-grant (optional, one-time), battery-optimisation exemption, autostart (Xiaomi/HyperOS), and the marker permissions (notification access, usage access, phone state).
 
-Release updates install over previous release builds. **1.0.0 installs over the 0.2.0 release (same release key), but will not install over the earlier debug builds** (different signing key); uninstalling a debug build deletes its recordings.
+Release updates install over previous release builds (same release key) and keep recordings. They will not install over the earlier debug builds (different signing key); uninstalling a debug build deletes its recordings.
 
 ## Build
 
 Binary OCR files are not committed to this repository. Fetch the Arabic
 Tesseract data first (see `tools/tesseract/README.md` for its hash), then
-build in Android Studio or with Gradle:
+then build with the manual script (the Gradle wrapper script/jar are not committed yet, so `./gradlew` does not exist in a fresh clone):
 
 ```bash
 mkdir -p app/src/main/assets/tessdata
 curl -L -o app/src/main/assets/tessdata/ara.traineddata \
   https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/ara.traineddata
-./gradlew assembleDebug
+./tools/manual-build.sh
 # APK: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-No Gradle daemon? The manual build in `tools/manual-build.sh` reproduces the same APK with `aapt2` + `kotlinc` + `d8` + `zipalign` + `apksigner` (needs JDK 17, Android SDK platform 35, build-tools 35.0.0, Kotlin 2.0.x). It reuses the debug keystore in `.debug.keystore` (never committed) so updates keep installing over previous versions.
+`tools/manual-build.sh` builds with `aapt2` + `kotlinc` + `d8` + `zipalign` + `apksigner` (needs JDK 17, Android SDK platform 35, build-tools 35.0.0, Kotlin 2.0.x). Opening the project in Android Studio should also work; it will generate its own Gradle wrapper.
 
 ## Add a new language
 
@@ -62,11 +63,16 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - Fast app switches under ~20 s can be missed by the app-change markers (UsageStats is sampled).
 - On-screen text search (OCR) reads **Latin/English text (ML Kit) and Arabic text (on-device Tesseract, `ara.traineddata` fast model)**. Arabic accuracy is lower than Latin on small or low-contrast text, and the first full indexing pass is slower (Tesseract takes a few seconds per frame).
 - The OCR models are bundled, so the APK is ~23 MB.
-- 1.0.0 is release-signed and non-debuggable, without code minification/obfuscation (to avoid risking ML Kit/Tesseract); the app is sideload-only and is not on Google Play.
+- Release builds are release-signed and non-debuggable, without code minification/obfuscation (to avoid risking ML Kit/Tesseract); the app is sideload-only and is not on Google Play.
+- 1.1.3 was device-tested by the owner on a Xiaomi 15T / HyperOS. Other devices and Android skins are untested, and aggressive battery managers may still kill recording — the app now alerts instead of stopping silently.
 
 ## Changelog
 
-- **1.0.0** — First 1.0: UI redesign only, same core features. Deep navy/teal identity with light and dark themes, recording status card with a ring showing the segments that really exist in the last 24 hours, large instant-replay buttons, bottom navigation (Home / Timeline / Search / Settings), filmstrip timeline with color-coded marker filters and cards, search result cards with thumbnails, and a new vector app icon. Installs over 0.2.0 release (same key); will not install over debug builds, and uninstalling deletes recordings. Honest note: the language picker, Arabic OCR, and this exact APK have not yet been confirmed on the owner's real device.
+- **1.1.3** — Recommended release. Proactive fixes on top of 1.1.2: a failed pre-swap segment preparation no longer kills a healthy session (rotation retries after 30 s); small valid static-screen segments are kept and playable instead of being quarantined; retention cleanup is serialized; the recording notification chronometer no longer shows the previous session's start. Device-tested by the owner.
+- **1.1.2** — Root-cause fix confirmed by on-device diagnostics: one VirtualDisplay per screen-sharing consent, segment rotation/recovery by swapping the recorder surface (`setSurface`), the `setNextOutputFile` path that threw on HyperOS removed, UI recording-state desync fixed.
+- **1.1.1** — Pre-release with a known bug, history only: auto-recovery recreated the VirtualDisplay, which Android 14+ forbids, crashing the session. Do not install; use 1.1.3.
+- **1.1.0** — Pre-release with a known bug, history only: background-reliability update (watchdog, gap log, stop alert, 60-second segments, Quick Settings tile), but recording stopped in under a minute on Xiaomi/HyperOS. Do not install; use 1.1.3.
+- **1.0.0** — First 1.0: UI redesign only, same core features. Deep navy/teal identity with light and dark themes, recording status card with a ring showing the segments that really exist in the last 24 hours, large instant-replay buttons, bottom navigation (Home / Timeline / Search / Settings), filmstrip timeline with color-coded marker filters and cards, search result cards with thumbnails, and a new vector app icon. Installs over 0.2.0 release (same key); will not install over debug builds, and uninstalling deletes recordings. Historical note: at 1.0.0 time the language picker, Arabic OCR, and that exact APK had not yet been confirmed on the owner's real device.
 - **0.2.0** — First release-signed, non-debuggable build. Same features as 0.1.6, no minification. It will not install over debug builds; uninstalling a debug build deletes its recordings.
 - **0.1.6** — Arabic on-screen text search: on-device Tesseract OCR (`ara.traineddata`, fast model) reads Arabic words from frames and merges them with ML Kit's Latin OCR, so Arabic on screen is now searchable. First indexing pass is slower; Arabic accuracy is lower on small/low-contrast text.
 - **0.1.5** — 10 languages, first-launch language picker, language setting, search in all 10 languages (app names + "X ago" time queries), GitHub launch files.
